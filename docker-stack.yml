@@ -3,6 +3,7 @@ version: '3.7'
 volumes:
     prometheus_data: {}
     grafana_data: {}
+    seq_data: {}
 
 secrets:
     pagerduty_routing_key:
@@ -11,7 +12,7 @@ secrets:
 services:
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     volumes:
       - ./prometheus/:/etc/prometheus/
       - prometheus_data:/prometheus
@@ -38,7 +39,7 @@ services:
           memory: 8G
 
   node-exporter:
-    image: prom/node-exporter
+    image: prom/node-exporter:v1.13.1
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -56,7 +57,7 @@ services:
           condition: on-failure
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor
+    image: ghcr.io/google/cadvisor:v0.61.1
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:rw
@@ -70,7 +71,7 @@ services:
           condition: on-failure
 
   grafana:
-    image: grafana/grafana
+    image: grafana/grafana:13.4.0
     depends_on:
       - prometheus
     ports:
@@ -91,7 +92,7 @@ services:
         condition: on-failure
 
   pushgateway:
-    image: prom/pushgateway
+    image: prom/pushgateway:v1.11.5
     deploy:
       mode: global
       restart_policy:
@@ -100,7 +101,7 @@ services:
       - 9091:9091
      
   seq:
-    image: datalust/seq
+    image: datalust/seq:2026.2.17959
     deploy:
       mode: global
       restart_policy:
@@ -109,6 +110,8 @@ services:
         limits:
           cpus: '2'
           memory: 6G
+    volumes:
+      - seq_data:/data
     ports:
       - 7373:80
       - 5341:5341
@@ -118,7 +121,7 @@ services:
       - SEQ_FIRSTRUN_ADMINPASSWORDHASH=$SEQ_PASSWORD
 
   postgres-exporter:
-    image: quay.io/prometheuscommunity/postgres-exporter
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
     environment:
       - DATA_SOURCE_NAME=$POSTGRES_EXPORTER_CONNSTRING
     depends_on:

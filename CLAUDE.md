@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This repo is the monitoring stack for the fmbot Discord bot — Prometheus + Grafana + cAdvisor + node-exporter + Pushgateway + Seq + postgres-exporter, deployed as a Docker Swarm stack. It started as a fork of `vegasbrianc/prometheus`; the README has since been rewritten to describe this stack specifically. Alerting is Grafana-managed (Grafana ships its own internal Alertmanager), so the upstream `prom/alertmanager` service is not deployed.
 
-The parent `P:\fmbot\CLAUDE.md` covers the broader fmbot workspace and lists this folder under "Monitoring & Observability" — refer to it for context on what the bot itself emits metrics about.
+The parent `P:\fmbot\CLAUDE.md` (Windows) / `/Users/thom/projects/fmbot/CLAUDE.md` (macOS) covers the broader fmbot workspace and lists this folder under "Monitoring & Observability" — refer to it for context on what the bot itself emits metrics about.
 
 ## Deployment
 
@@ -38,12 +38,12 @@ Defined in `docker-stack.yml`:
 | cadvisor | gcr.io/cadvisor/cadvisor | 8080 | `mode: global` (every node) |
 | node-exporter | prom/node-exporter | 9100 | `mode: global` |
 | pushgateway | prom/pushgateway | 9091 | `mode: global` — referenced via `tasks.pushgateway` DNS |
-| seq | datalust/seq | 7373 (UI), 5341 (ingest) | Structured log sink for Serilog from the bot |
-| postgres-exporter | quay.io/prometheuscommunity/postgres-exporter | _none (swarm-internal only)_ | `mode: global`; reaches Postgres on the swarm host via `host.docker.internal` (see `extra_hosts:`). Scraped by Prometheus over the overlay network at `postgres-exporter:9187`. Feeds the `postgresql` Grafana dashboard. |
+| seq | datalust/seq | 7373 (UI), 5341 (ingest) | `mode: global`, 2 CPU / 6G limit. Structured log sink for Serilog from the bot and InternalApi (PublicApi does not log here) |
+| postgres-exporter | quay.io/prometheuscommunity/postgres-exporter | _none (swarm-internal only)_ | `mode: global`; reaches Postgres on the swarm host via `host.docker.internal` (see `extra_hosts:`). Scraped by Prometheus over the overlay network at `postgres-exporter:9187`. Feeds the `postgresql` Grafana dashboard. **Has reported `pg_up=0` since at least June 2026** (connection failure); the dashboard is stale until that's fixed. |
 
 ## Configuration Files
 
-- **`prometheus/prometheus.yml`** — Scrape config. Jobs: `prometheus`, `cadvisor`, `node-exporter` (DNS SD via `tasks.node-exporter`), `pushgateway` (DNS SD, `honor_labels: true`), `postgres-exporter`. Global scrape interval 15s; node-exporter is 5s. The bot itself is **not** scraped here — the bot pushes to Pushgateway and ships logs to Seq.
+- **`prometheus/prometheus.yml`** — Scrape config. Jobs: `prometheus`, `cadvisor`, `node-exporter` (DNS SD via `tasks.node-exporter`), `pushgateway` (DNS SD, `honor_labels: true`), `postgres-exporter`. Global scrape interval 15s; node-exporter is 5s, pushgateway 10s. The bot itself is **not** scraped here — the bot pushes to Pushgateway and ships logs to Seq.
 - **`grafana/config.monitoring`** — Grafana env file. Sign-up disabled, feature toggles `kubernetesDashboards,dashboardNewLayouts` enabled.
 - **`grafana/provisioning/datasources/datasource.yml`** — Auto-provisions the `Prometheus` datasource pointing at `http://prometheus:9090` as default. Don't add it via the UI; that produces a duplicate.
 - **`grafana/provisioning/dashboards/dashboard.yml`** — Provisioner that imports any JSON dashboard placed alongside it under `/etc/grafana/provisioning/dashboards`.
@@ -52,7 +52,7 @@ Defined in `docker-stack.yml`:
 
 ## Dashboards: Two Locations (Don't Confuse Them)
 
-- **`grafana/provisioning/dashboards/*.json`** — auto-provisioned at Grafana startup. Drop a dashboard JSON here and it will appear after a service redeploy.
+- **`grafana/provisioning/dashboards/*.json`** — auto-provisioned at Grafana startup. Drop a dashboard JSON here and it will appear after a service redeploy. Live ones: `fmbot-v2.json` (the bot dashboard, edit this one), `cadvisor.json`, `postgresql.json`, `musicbot-scrobbling.json`. Legacy but still provisioned: `fmbot.json` (old bot dashboard, stale master/shard queries) and `Docker Prometheus Monitoring-1571332751387.json` (2019 upstream export).
 - **`dashboards/*.json`** — standalone dashboard exports (`Grafana_Dashboard.json`, `Grafana_Dashboard_prom_2.json`, `System_Monitoring.json`). These are **not** auto-provisioned — they're committed snapshots/manual-import sources. To make a dashboard live, copy or move it into `grafana/provisioning/dashboards/`.
 
 When the user says "update the dashboard" (per recent commit history), check both locations.
